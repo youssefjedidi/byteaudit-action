@@ -1,0 +1,7 @@
+{
+  "schema_version": "byteaudit-engine-release-v1",
+  "version": "0.1.0",
+  "platform": "linux-x86_64",
+  "url": "https://github.com/youssefjedidi/byteaudit-action/releases/download/v0.1.0/byteaudit-linux-x86_64",
+  "sha256": "1ee38cb696530d307cf709416c6aa7702e0682407e4a9dd5c7a02e32bb337649"
+}

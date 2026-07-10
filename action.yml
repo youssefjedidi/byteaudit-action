@@ -1,0 +1,134 @@
+name: ByteAudit Passport Guard
+description: Local-first evidence guard for AI-assisted pull requests.
+
+inputs:
+  base:
+    description: PR base ref or auto.
+    required: false
+    default: auto
+  profile:
+    description: "ByteAudit profile: fast, standard, or deep."
+    required: false
+    default: fast
+  task:
+    description: ByteAudit task focus.
+    required: false
+    default: pr-review
+  gate:
+    description: "Passport stage: agent-handoff, human-review, team-pr, or merge."
+    required: false
+    default: team-pr
+  enforcement:
+    description: observe reports only; guard fails blocks; strict also fails warnings.
+    required: false
+    default: observe
+  timeout:
+    description: Per-tool timeout in seconds.
+    required: false
+    default: "90"
+  upload-artifact:
+    description: Upload the JSON, Markdown, and compact brief.
+    required: false
+    default: "true"
+  artifact-name:
+    description: Workflow artifact name.
+    required: false
+    default: byteaudit-passport
+  retention-days:
+    description: Workflow artifact retention in days.
+    required: false
+    default: "14"
+  allow-network-audit:
+    description: Allow dependency advisory network calls from the audit engine.
+    required: false
+    default: "false"
+  allow-github-cli-pr-context:
+    description: Allow optional gh PR metadata enrichment.
+    required: false
+    default: "false"
+
+outputs:
+  guard-decision:
+    description: "pass, warn, or block."
+    value: ${{ steps.audit.outputs.guard-decision }}
+  selected-gate:
+    description: Evaluated passport gate.
+    value: ${{ steps.audit.outputs.selected-gate }}
+  blocking-count:
+    description: Blocking item count.
+    value: ${{ steps.audit.outputs.blocking-count }}
+  warning-count:
+    description: Warning item count.
+    value: ${{ steps.audit.outputs.warning-count }}
+  passport-guard-summary:
+    description: Human-readable guard summary.
+    value: ${{ steps.audit.outputs.passport-guard-summary }}
+  artifact-directory:
+    description: Runner-temporary report directory.
+    value: ${{ steps.audit.outputs.artifact-directory }}
+  engine-version:
+    description: Verified engine version.
+    value: ${{ steps.audit.outputs.engine-version }}
+  base-sha:
+    description: Resolved base SHA when available.
+    value: ${{ steps.audit.outputs.base-sha }}
+  head-sha:
+    description: Resolved head SHA when available.
+    value: ${{ steps.audit.outputs.head-sha }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      name: Verify ByteAudit engine
+      shell: bash
+      run: |
+        "$GITHUB_ACTION_PATH/run-byte-audit.sh" install
+    - id: audit
+      name: Build ByteAudit passport
+      shell: bash
+      continue-on-error: true
+      env:
+        BYTEAUDIT_BINARY: ${{ steps.install.outputs.binary }}
+        BA_BASE: ${{ inputs.base }}
+        BA_PROFILE: ${{ inputs.profile }}
+        BA_TASK: ${{ inputs.task }}
+        BA_GATE: ${{ inputs.gate }}
+        BA_ENFORCEMENT: ${{ inputs.enforcement }}
+        BA_TIMEOUT: ${{ inputs.timeout }}
+        BA_ALLOW_NETWORK: ${{ inputs.allow-network-audit }}
+        BA_ALLOW_GH_CONTEXT: ${{ inputs.allow-github-cli-pr-context }}
+      run: |
+        "$BYTEAUDIT_BINARY" ci \
+          --repo "$GITHUB_WORKSPACE" \
+          --mode pr \
+          --base "$BA_BASE" \
+          --profile "$BA_PROFILE" \
+          --task "$BA_TASK" \
+          --gate "$BA_GATE" \
+          --enforcement "$BA_ENFORCEMENT" \
+          --timeout "$BA_TIMEOUT" \
+          --cache off \
+          --write-step-summary true \
+          --allow-network-audit "$BA_ALLOW_NETWORK" \
+          --allow-github-cli-pr-context "$BA_ALLOW_GH_CONTEXT"
+    - name: Upload ByteAudit passport
+      if: ${{ always() && inputs.upload-artifact == 'true' && steps.audit.outputs.artifact-directory != '' }}
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.audit.outputs.artifact-directory }}
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: error
+    - name: Enforce ByteAudit passport
+      if: ${{ always() }}
+      shell: bash
+      env:
+        BYTEAUDIT_STEP_OUTCOME: ${{ steps.audit.outcome }}
+        BYTEAUDIT_ENFORCEMENT_EXIT: ${{ steps.audit.outputs.enforcement-exit-code }}
+      run: |
+        if [[ -z "$BYTEAUDIT_ENFORCEMENT_EXIT" ]]; then
+          echo "ByteAudit failed before producing a passport ($BYTEAUDIT_STEP_OUTCOME)." >&2
+          exit 1
+        fi
+        exit "$BYTEAUDIT_ENFORCEMENT_EXIT"

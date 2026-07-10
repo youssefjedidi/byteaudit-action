@@ -1,0 +1,30 @@
+name: ByteAudit Public Wrapper Smoke
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: byteaudit-wrapper-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  byteaudit-passport:
+    name: byteaudit-passport
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout wrapper fixture
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run local ByteAudit wrapper
+        uses: ./
+        with:
+          base: auto
+          profile: fast
+          gate: team-pr
+          enforcement: observe
